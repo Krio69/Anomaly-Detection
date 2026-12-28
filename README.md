@@ -1,93 +1,166 @@
-# Kripesh
+# AAIC-149: AI-Powered Human Anomaly Detection
 
+An AI-powered human anomaly detection pipeline developed during the Computer Engineering internship at **Almonds AI** (March 2026 – June 2026). The system processes CCTV streams or pre-recorded videos to track individuals, extract body poses, and classify abnormal behaviors in real time.
 
+To ensure consistent performance without manual environment setup, the full stack (including GPU-accelerated MediaPipe and PyTorch) is containerized using **Docker**.
 
-## Getting started
+---
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Pipeline Overview
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+For every video frame, the system runs the following stages:
 
-## Add your files
+1. **Detection & Tracking (YOLOv8 + DeepSORT):** Detects people in the scene and assigns persistent Track IDs across frames.
+2. **Pose Estimation (MediaPipe):** Extracts a 33-point skeletal structure (132-dimensional coordinate vector) per person, with automated zero-padding for occluded joints.
+3. **Temporal Analysis (LSTM):** Evaluates a rolling 30-frame sequence window to model movement over time.
+4. **Classification & Filtering:** Classifies behavior as *Normal* or *Abnormal* (Anomaly) and applies a 15-frame Temporal Majority Voting Filter to eliminate bounding-box flickering.
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+---
 
+## Repository Structure
+
+```text
+AAIC-149-Anomaly-Detection/
+├── MediaPipeSkeleton/          # MediaPipe pose estimation & tracking module
+├── VideoAccessPipeline/        # Video ingestion, LSTM training & helper scripts
+│   └── scripts/
+│       ├── dataset.py
+│       ├── extract_all.sh
+│       ├── make_splits.py
+│       ├── model.py
+│       └── train_lstm.py
+├── input/
+│   └── videos/
+│       └── unlabeled/
+│           └── test2.mp4       # Place your test video here
+├── .dockerignore
+├── .gitignore
+└── README.md
 ```
-cd existing_repo
-git remote add origin https://gitlab.almondsai.com/internship/Kripesh.git
-git branch -M main
-git push -uf origin main
+
+---
+
+## Prerequisites
+
+* **Docker Desktop** (Windows, macOS, or Linux) — [Download Docker](https://www.docker.com/products/docker-desktop/)
+* **Git** — [Download Git](https://git-scm.com/downloads)
+* *(Optional for GPU acceleration)* **NVIDIA Container Toolkit** — [Install Guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+
+---
+
+## Getting Started
+
+### 1. Clone the Repository
+
+```bash
+git clone [https://gitlab.almondsai.com/internship/Kripesh.git](https://gitlab.almondsai.com/internship/Kripesh.git)
+cd Kripesh/AAIC-149-Anomaly-Detection
+git checkout 2-implement-mediapipe
 ```
 
-## Integrate with your tools
+### 2. Add a Test Video
 
-- [ ] [Set up project integrations](https://gitlab.almondsai.com/internship/Kripesh/-/settings/integrations)
+Create the input directory if it does not already exist, and place your test video inside it as `test2.mp4`:
 
-## Collaborate with your team
+* **Linux / macOS:**
+  ```bash
+  mkdir -p input/videos/unlabeled
+  ```
+* **Windows (PowerShell):**
+  ```powershell
+  New-Item -ItemType Directory -Force -Path "input/videos/unlabeled"
+  ```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Target path: `input/videos/unlabeled/test2.mp4`
 
-## Test and Deploy
+### 3. Build the Docker Image
 
-Use the built-in continuous integration in GitLab.
+Build the `mediapipe-gpu` image from the repository root (if not already available locally):
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+```bash
+docker build -t mediapipe-gpu .
+```
 
-***
+Verify the image exists:
 
-# Editing this README
+```bash
+docker images
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+---
 
-## Suggestions for a good README
+## Usage (Run on a Test Video)
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Run the pipeline inside Docker with your current directory mounted to `/app`:
 
-## Name
-Choose a self-explaining name for your project.
+* **Linux / macOS (Bash/Zsh):**
+  ```bash
+  docker run --rm -it \
+    -v "$(pwd):/app" \
+    -e HEADLESS=true \
+    mediapipe-gpu \
+    bash -c "python3 -m src.main --video_path /app/input/videos/unlabeled/test2.mp4"
+  ```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+* **Windows (PowerShell):**
+  ```powershell
+  docker run --rm -it `
+    -v "${PWD}:/app" `
+    -e HEADLESS=true `
+    mediapipe-gpu `
+    bash -c "python3 -m src.main --video_path /app/input/videos/unlabeled/test2.mp4"
+  ```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+* **Windows (Command Prompt - CMD):**
+  ```cmd
+  docker run --rm -it -v "%cd%:/app" -e HEADLESS=true mediapipe-gpu bash -c "python3 -m src.main --video_path /app/input/videos/unlabeled/test2.mp4"
+  ```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### Command Flags
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+| Flag | Description |
+| :--- | :--- |
+| `--rm` | Automatically removes the container after execution completes. |
+| `-it` | Allocates an interactive terminal for live logs. |
+| `-v "$(pwd):/app"` | Mounts your local project directory into `/app` inside the container. |
+| `-e HEADLESS=true` | Disables OpenCV GUI popups for server/headless execution. |
+| `--video_path` | Path to the input `.mp4` video inside the container. |
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+---
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## Expected Output
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Once started, the container will initialize YOLOv8, DeepSORT, MediaPipe, and the LSTM classifier, logging progress frame by frame:
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```text
+Starting pipeline for: /app/input/videos/unlabeled/test2.mp4
+Initializing MediaPipe Pose Estimator...
+[Frame Processing State] Ingested 30 frames.
+[Frame Processing State] Ingested 60 frames.
+...
+Pipeline execution completed successfully.
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+Generated logs, debug frames, and annotated outputs are saved under the local `output/` directory.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+---
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## Troubleshooting
 
-## License
-For open source projects, say how it is licensed.
+* **`Video file not found`:** Confirm the command is executed from the project root and that the video exists at `input/videos/unlabeled/test2.mp4`.
+* **`docker: command not found`:** Ensure Docker Desktop is installed and currently running.
+* **GPU / Driver errors:** Confirm the NVIDIA Container Toolkit is installed, or run with a CPU-compatible image configuration.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+---
+
+## Authors & Acknowledgment
+
+* **Author:** Kripesh Bhele (Computer Engineering Intern)
+* **Host Organization:** Almonds AI
+* **Supervisors:** Er. Reena Manandhar & Dr. Ramesh Marikhu (CEO, Almonds AI)
+
+---
+
+## Project Status
+
+Internship deliverable completed for the March 2026 – June 2026 cycle.
