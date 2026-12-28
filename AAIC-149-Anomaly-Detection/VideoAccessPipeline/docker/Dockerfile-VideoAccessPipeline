@@ -1,0 +1,27 @@
+#Bullseye: It has pre-compiled binaries for MediaPipe & OpenCV
+# This prevents from crashing during 'pip install'
+FROM python:3.10-bullseye
+
+# It interactive prompts and install system video libraries
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    ffmpeg \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# it sets the working directory inside the container
+WORKDIR /app
+
+# it copy requirements from the root (Build context)
+# using --no-cache-dir to save storage space
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 5. it copy the rest of the project
+# This will copy everything from the root into /app
+COPY . .
+
+# 6. it runs the application
+# Path is relative to the root: VideoAccessPipeline/src/main.py
+#CMD ["python", "VideoAccessPipeline/src/main.py"]

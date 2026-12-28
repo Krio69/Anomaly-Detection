@@ -1,0 +1,16 @@
+# Ignore the Python cache (saves tiny bit of space)
+**/__pycache__
+*.pyc
+
+# IMPORTANT: Ignore your heavy video data
+input/
+output/
+
+# Ignore git history
+.git
+.gitignore
+
+# Ignore Docker files themselves
+Dockerfile
+docker-compose.yml
+.dockerignore

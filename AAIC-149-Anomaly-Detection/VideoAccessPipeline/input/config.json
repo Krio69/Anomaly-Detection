@@ -1,0 +1,13 @@
+{
+
+    "input_video_path": "testing.MP4",
+
+    "input_video_fps": 15,
+
+    "output_video_path": "output.mp4",
+
+    "output_video_fps": 15
+
+
+
+}

@@ -1,0 +1,51 @@
+FROM nvidia/cuda:12.2.2-cudnn8-runtime-ubuntu22.04
+
+WORKDIR /app
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PIP_NO_CACHE_DIR=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# System deps + Python + video codecs + GUI support for OpenCV
+RUN apt-get update && apt-get install -y \
+    python3 python3-pip python3-dev \
+    ffmpeg \
+    libx264-163 libx265-199 \
+    libgl1 \
+    libglib2.0-0 \
+    # OpenCV highgui GUI backends (Qt + GTK)
+    libgtk-3-0 \
+    libqt5gui5 libqt5widgets5 libqt5core5a qtbase5-dev \
+    # Common X11 bits (helps with DISPLAY forwarding)
+    libxext6 libxrender1 libsm6 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pin numpy for mediapipe compatibility
+RUN pip3 install "numpy==1.26.4"
+
+# GPU PyTorch (CUDA wheels). cu121 works fine with CUDA 12.2 driver.
+RUN pip3 install \
+    torch torchvision torchaudio \
+    --index-url https://download.pytorch.org/whl/cu121
+
+# Other deps
+RUN pip3 install \
+    "numpy==1.26.4" \
+    scipy matplotlib pandas seaborn tqdm \
+    ultralytics==8.0.196 \
+    mediapipe==0.10.11 \
+    deep-sort-realtime
+
+# IMPORTANT: use GUI OpenCV (NOT headless)
+RUN pip3 uninstall -y opencv-python opencv-contrib-python opencv-python-headless || true
+RUN pip3 install "opencv-python==4.8.1.78"
+
+# Sanity checks
+RUN python3 -c "import torch; print('torch:', torch.__version__); print('cuda available:', torch.cuda.is_available()); print('cuda devices:', torch.cuda.device_count())"
+RUN python3 -c "import cv2, mediapipe, numpy; print('cv2:', cv2.__version__); print('mediapipe OK'); print('numpy:', numpy.__version__)"
+RUN python3 -c "import cv2; print('highgui:', cv2.getBuildInformation().split('GUI:')[1].splitlines()[0].strip())" || true
+
+COPY . /app
+
+
